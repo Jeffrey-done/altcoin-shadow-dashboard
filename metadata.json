@@ -1,0 +1,6 @@
+{
+  "name": "Altcoin Shadow System Dashboard",
+  "description": "A high-performance quantitative altcoin trading terminal dashboard featuring real-time state tracking, PnL analytics, candidates pool funnel visualization, and wind-risk monitors with professional dark/light styling.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

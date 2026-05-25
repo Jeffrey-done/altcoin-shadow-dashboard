@@ -1,0 +1,814 @@
+{% extends "base.html" %}
+
+{% block title %}仪盘表 | Altcoin Shadow System{% endblock %}
+
+{% block content %}
+<div class="dashboard-grid">
+  
+  <!-- ROW 1: Multi-Account Overview Cards (span 12) -->
+  <section class="grid-col-12 card" style="padding: 12px; background-color: transparent; border: none; box-shadow: none; margin-bottom: -4px;">
+    <div style="font-size: 11px; text-transform: uppercase; color: var(--text-muted); font-weight: 600; margin-bottom: 8px; letter-spacing: 0.05em; display: flex; align-items: center; gap: 6px;">
+      <i data-lucide="users" style="width: 14px; height: 14px;"></i> 多账户实时概览 (点击进行切换)
+    </div>
+    <div class="account-selector-grid" id="accounts-overview-grid">
+      <!-- Injected by API /api/accounts/overview -->
+      <div class="empty-state" style="padding: 10px; width: 100%;">
+        <span>正在加载多账户概览...</span>
+      </div>
+    </div>
+  </section>
+
+  <!-- Left Side: Main Trading Panels (span 8) -->
+  <div class="grid-col-8" style="display: flex; flex-direction: column; gap: 16px;">
+    
+    <!-- 4 Core Metric cards -->
+    <div class="stat-card-grid">
+      <div class="stat-card">
+        <div class="stat-label">
+          <i data-lucide="wallet" class="purple" style="width: 13px; height: 13px;"></i> 当前账户净值
+        </div>
+        <div class="stat-value" id="stat-balance">--.--- USDT</div>
+        <div class="stat-sub text-muted">
+          账户初始资金: <span id="stat-initial-balance" class="mono">--.-</span> USDT
+        </div>
+      </div>
+      
+      <div class="stat-card">
+        <div class="stat-label">
+          <i data-lucide="activity" class="blue" style="width: 13px; height: 13px;"></i> 杠杆倍率
+        </div>
+        <div class="stat-value" id="stat-leverage">--x</div>
+        <div class="stat-sub text-muted">
+          今日已开笔数: <span id="stat-daily-opened" class="mono" style="color:var(--text)">--</span>
+        </div>
+      </div>
+      
+      <div class="stat-card">
+        <div class="stat-label">
+          <i data-lucide="bar-chart-3" style="width: 13px; height: 13px;"></i> 今日收益率/PnL
+        </div>
+        <div class="stat-value" id="stat-today-pnl">--.---</div>
+        <div class="stat-sub" id="stat-today-pnl-trend">--</div>
+      </div>
+      
+      <div class="stat-card">
+        <div class="stat-label">
+          <i data-lucide="award" class="yellow" style="width: 13px; height: 13px;"></i> 累计盈亏 / 胜率
+        </div>
+        <div class="stat-value" id="stat-total-pnl">--.---</div>
+        <div class="stat-sub" id="stat-win-rate">
+          胜率: --% | 笔数: --
+        </div>
+      </div>
+    </div>
+
+    <!-- Active Positions / Tab & Filtration Controls -->
+    <div class="card">
+      <div class="card-header" style="padding: 8px 16px;">
+        <div style="display: flex; align-items: center; gap: 16px;">
+          <div class="card-title">
+            <i data-lucide="clipboard-list" class="purple" style="width: 16px; height: 16px;"></i> 影子/实盘持仓终端
+          </div>
+          <div class="btn-toggle-group" id="positions-filter-tabs">
+            <button class="btn-toggle active" data-filter="all">全部持仓</button>
+            <button class="btn-toggle" data-filter="shadow">仅看做空(影子)</button>
+            <button class="btn-toggle" data-filter="live">仅看做多(实盘)</button>
+          </div>
+        </div>
+        <span class="badge badge-purple" id="positions-count-badge">0 当前仓位</span>
+      </div>
+      
+      <div class="card-body" style="padding: 0;">
+        <!-- 做空持仓表 (Short Positions) -->
+        <div style="padding: 12px; border-bottom: 1px solid var(--border);" id="short-positions-container">
+          <div style="font-size: 11px; font-weight:700; color:var(--red); display:flex; align-items:center; gap:6px; margin-bottom:8px;" class="mono">
+            <span style="display:inline-block; width: 6px; height:6px; border-radius:50%; background-color: var(--red);"></span> SHORT POSITIONS (SHADOW SYSTEM RUNNING)
+          </div>
+          <div class="table-responsive">
+            <table class="table" id="short-positions-table">
+              <thead>
+                <tr>
+                  <th class="sortable" data-sort="symbol">币种</th>
+                  <th class="sortable" data-sort="pnl_pct">杠杆盈亏</th>
+                  <th class="sortable" data-sort="current_price">买入/现价</th>
+                  <th>当前等效本金</th>
+                  <th>止盈 (TP1/TP2) 进度</th>
+                  <th>止损触发位 (SL)</th>
+                  <th>保护单 / AI ID</th>
+                </tr>
+              </thead>
+              <tbody id="short-positions-tbody">
+                <!-- PositionTable rendered here -->
+              </tbody>
+            </table>
+            <div id="short-positions-empty" class="empty-state">
+              <i data-lucide="inbox" style="width: 24px; height: 24px;" class="empty-state-icon"></i>
+              <span>暂无做空持仓 (空头保护中)</span>
+            </div>
+          </div>
+        </div>
+        
+        <!-- 做多持仓表 (Long Positions - Hidden if empty style dynamically) -->
+        <div style="padding: 12px;" id="long-positions-container">
+          <div style="font-size: 11px; font-weight:700; color:var(--green); display:flex; align-items:center; gap:6px; margin-bottom:8px;" class="mono">
+            <span style="display:inline-block; width: 6px; height:6px; border-radius:50%; background-color: var(--green);"></span> LONG POSITIONS (SPOT REAL-MARKET TRACKING)
+          </div>
+          <div class="table-responsive">
+            <table class="table" id="long-positions-table">
+              <thead>
+                <tr>
+                  <th class="sortable" data-sort="symbol">币种</th>
+                  <th class="sortable" data-sort="pnl_pct">杠杆盈亏</th>
+                  <th class="sortable" data-sort="current_price">买入/现价</th>
+                  <th>当前等效本金</th>
+                  <th>止盈 (TP1/TP2) 进度</th>
+                  <th>止损触发位 (SL)</th>
+                  <th>保护单 / AI ID</th>
+                </tr>
+              </thead>
+              <tbody id="long-positions-tbody">
+                <!-- PositionTable rendered here -->
+              </tbody>
+            </table>
+            <div id="long-positions-empty" class="empty-state">
+              <i data-lucide="inbox" style="width: 24px; height: 24px;" class="empty-state-icon"></i>
+              <span>暂无做多持仓 (多头未进场)</span>
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <!-- PnL Charts Section -->
+    <div class="card">
+      <div class="card-header">
+        <div class="card-title">
+          <i data-lucide="line-chart" class="purple" style="width: 16px; height: 16px;"></i> PnL 历史走势曲线
+        </div>
+        <div class="btn-toggle-group" id="pnl-timerange-toggle">
+          <button class="btn-toggle active" id="pnl-tf-7d">7天</button>
+          <button class="btn-toggle" id="pnl-tf-30d">30天</button>
+          <button class="btn-toggle" id="pnl-tf-all">全部历史</button>
+        </div>
+      </div>
+      <div class="card-body col-gap-16" style="display: flex; gap: 16px; flex-wrap: wrap;">
+        
+        <!-- Main PnL chart (Canvas basis) -->
+        <div class="chart-container-relative" style="flex: 1; min-width: 320px;">
+          <div style="font-size: 11px; color: var(--text-muted); font-weight:600; margin-bottom: 6px; text-transform:uppercase;">每日及累计收益趋势</div>
+          <canvas id="pnl-chart-canvas" width="480" height="240" style="display: block; width: 100%; border: 1px solid var(--border); border-radius: 6px; background-color: var(--bg-elevated);"></canvas>
+          <div id="pnl-chart-tooltip" class="chart-tooltip"></div>
+        </div>
+        
+        <!-- Shadow vs Real-world Comparison PnL chart -->
+        <div class="chart-container-relative" style="flex: 1; min-width: 320px;">
+          <div style="font-size: 11px; color: var(--text-muted); font-weight:600; margin-bottom: 6px; text-transform:uppercase;">影子 vs 实盘对照走势</div>
+          <canvas id="compare-chart-canvas" width="480" height="240" style="display: block; width: 100%; border: 1px solid var(--border); border-radius: 6px; background-color: var(--bg-elevated);"></canvas>
+          <div id="compare-chart-tooltip" class="chart-tooltip"></div>
+        </div>
+        
+      </div>
+    </div>
+
+    <!-- Recent Completed / Closed Positions list -->
+    <div class="card">
+      <div class="card-header">
+        <div class="card-title">
+          <i data-lucide="history" class="text-secondary" style="width: 16px; height: 16px;"></i> 近期平仓历史 (已实现对冲盈亏)
+        </div>
+        <span class="text-muted" style="font-size: 11px;">合并排序展示最近平仓清单</span>
+      </div>
+      <div class="card-body" style="padding: 0;">
+        <div class="table-responsive">
+          <table class="table">
+            <thead>
+              <tr>
+                <th>币种/方向</th>
+                <th>仓位本金</th>
+                <th>杠杆</th>
+                <th>买入 -> 卖出价</th>
+                <th>实现盈亏 (%)</th>
+                <th>保护机制终态</th>
+                <th>平仓时间</th>
+              </tr>
+            </thead>
+            <tbody id="closed-positions-tbody">
+              <!-- Dynamically injected -->
+            </tbody>
+          </table>
+          <div id="closed-positions-empty" class="empty-state">
+            <i data-lucide="history" style="width: 24px; height: 24px;" class="empty-state-icon"></i>
+            <span>暂无平仓历史记录</span>
+          </div>
+        </div>
+      </div>
+    </div>
+
+  </div>
+
+  <!-- Right Side: Analytics, candidates pool (span 4) -->
+  <div class="grid-col-4" style="display: flex; flex-direction: column; gap: 16px;">
+    
+    <!-- Max Cap Stack Utilization Status -->
+    <div class="card">
+      <div class="card-header">
+        <div class="card-title">
+          <i data-lucide="pie-chart" class="purple" style="width: 16px; height: 16px;"></i> 资金与持仓限额占用
+        </div>
+      </div>
+      <div class="card-body">
+        <div class="flex-between" style="font-weight: 500; font-size: 13px; margin-bottom: 6px;">
+          <span>当前总占用额度 (<span id="pool-used-amount">--</span> U)</span>
+          <span class="mono" style="font-weight:700;"><span id="pool-used-pct">--</span>%</span>
+        </div>
+        
+        <div class="progress-container" style="height: 10px; margin-bottom: 12px; border-radius: 5px;">
+          <div class="progress-bar" id="pool-pct-bar" style="width: 0%; transform-origin: left; transition: width 0.6s cubic-bezier(0.4, 0, 0.2, 1); background: linear-gradient(90deg, var(--blue) 0%, var(--purple) 100%);"></div>
+        </div>
+
+        <div style="display: grid; grid-template-columns: repeat(2, 1fr); gap: 12px;">
+          <div style="background-color: var(--bg-elevated); padding: 8px; border-radius: 6px;">
+            <div style="font-size: 10px; color: var(--text-muted); text-transform: uppercase;">做空已占额度</div>
+            <div class="mono" style="font-size: 13px; font-weight:700; color: var(--red); margin-top:2px;" id="pool-short">-- USDT</div>
+          </div>
+          <div style="background-color: var(--bg-elevated); padding: 8px; border-radius: 6px;">
+            <div style="font-size: 10px; color: var(--text-muted); text-transform: uppercase;">做多已占额度</div>
+            <div class="mono" style="font-size: 13px; font-weight:700; color: var(--green); margin-top:2px;" id="pool-long">-- USDT</div>
+          </div>
+        </div>
+
+        <div class="flex-between" style="font-size: 11px; color: var(--text-muted); margin-top: 12px; border-top: 1px dashed var(--border); padding-top: 10px;">
+          <span>系统持仓限额上限:</span>
+          <span class="mono" id="pool-max">-- USDT</span>
+        </div>
+        <div class="flex-between" style="font-size: 11px; color: var(--text-muted); margin-top: 4px;">
+          <span>可用空闭闲余资金:</span>
+          <span class="mono" id="pool-available">-- USDT</span>
+        </div>
+        <div class="flex-between" style="font-size: 11px; color: var(--text-muted); margin-top: 4px;">
+          <span>Compound 复合等效仓位:</span>
+          <span class="mono" id="pool-compound" style="color:var(--text)">-- USDT</span>
+        </div>
+      </div>
+    </div>
+
+    <!-- Active Risk Monitors with History Sparkline Line -->
+    <div class="card">
+      <div class="card-header">
+        <div class="card-title">
+          <i data-lucide="shield-check" class="yellow" style="width: 16px; height: 16px;"></i> 风控引擎防线监视器
+        </div>
+        <div id="risk-paused-status">
+          <span class="badge badge-green">风控运行中</span>
+        </div>
+      </div>
+      <div class="card-body">
+        <!-- Daily Loss Progress -->
+        <div style="margin-bottom: 12px;">
+          <div class="flex-between" style="font-size: 11px; margin-bottom: 4px;">
+            <span class="text-secondary">当日已损净亏 (Max: <span id="risk-max-loss">--</span> U)</span>
+            <span class="mono" id="risk-daily-loss" style="font-weight: 700;">--.--- U</span>
+          </div>
+          <div class="progress-container" style="height: 6px; border-radius: 3px;">
+            <div class="progress-bar" id="risk-loss-pct-bar" style="width: 0%; background-color: var(--red);"></div>
+          </div>
+        </div>
+
+        <div class="flex-between" style="font-size: 11px; margin-bottom: 12px;">
+          <span class="text-secondary">系统连续止损触爆次数 (Consecutive):</span>
+          <span class="badge badge-red" id="risk-consecutive-losses">-- / 3</span>
+        </div>
+
+        <!-- Sparkline visualization with self-canvas -->
+        <div style="border-top: 1px dashed var(--border); padding-top: 10px;">
+          <div class="flex-between" style="font-size: 11px; color: var(--text-muted); margin-bottom: 6px;">
+            <span>当日风控活跃度趋势 (Sparkline)</span>
+            <span class="mono" style="font-size: 10px;">近7周期采样</span>
+          </div>
+          <canvas id="risk-sparkline-canvas" width="280" height="40" style="display: block; width: 100%; border: 1px solid var(--border); border-radius: 4px; background-color: var(--bg-elevated);"></canvas>
+        </div>
+      </div>
+    </div>
+
+    <!-- Execution and Reconciliation successes rate (15s poll) -->
+    <div class="card">
+      <div class="card-header">
+        <div class="card-title">
+          <i data-lucide="check-square" class="blue" style="width: 16px; height: 16px;"></i> 执行与充提轧差轧核
+        </div>
+        <span class="text-muted" style="font-size: 10px;">(15s 轮询监测)</span>
+      </div>
+      <div class="card-body">
+        <div class="execution-summary" style="margin-bottom: 12px;">
+          <div class="execution-circle" style="border: 2px solid var(--success); border-radius: 50%; width: 42px; height: 42px;">
+            <span class="mono" style="font-weight: 700; color: var(--success); font-size: 11px;" id="execution-rate">100%</span>
+          </div>
+          <div>
+            <div style="font-size: 12px; font-weight: 600;">交易及算法对接执行链</div>
+            <div style="font-size: 11px; color: var(--text-muted);">
+              对接执行率保持卓越 成功对账数: <span id="execution-success" class="mono" style="color:var(--text);">--</span>
+            </div>
+          </div>
+        </div>
+        
+        <div style="font-size: 11px; color: var(--text-muted); margin-bottom: 4px;">异常失败记录 / 对冲差异:</div>
+        <div style="background-color: var(--bg-elevated); border: 1px solid var(--border); border-radius: 6px; padding: 6px 10px; font-size: 11px; max-height: 80px; overflow-y: auto;" id="execution-failed-list">
+          <!-- Populated dynamically -->
+          <div class="text-muted text-center" style="font-size: 10px; text-align: center; padding: 8px 0;">
+            <i data-lucide="check" style="width: 12px; height:12px; color: var(--success); display:inline-block; vertical-align: middle; margin-right:4px;"></i> 轧核极速 暂无异常套期轧差
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <!-- Short Candidates pool with funnel chart -->
+    <div class="card">
+      <div class="card-header">
+        <div class="card-title">
+          <i data-lucide="funnel" class="red" style="width: 16px; height: 16px;"></i> 做空候选监控池 & 漏斗
+        </div>
+        <span class="badge badge-red" id="candidates-count">0 symbols</span>
+      </div>
+      <div class="card-body">
+        
+        <!-- Interactive Funnel rendering container -->
+        <div id="funnel-container" class="funnel-visualization">
+          <!-- Funnel bars rendered by funnel.js -->
+        </div>
+
+        <div class="table-responsive">
+          <table class="table" style="font-size: 11px;">
+            <thead>
+              <tr>
+                <th>币种</th>
+                <th>RSI(1D)</th>
+                <th>24H涨幅</th>
+                <th>OI 变化</th>
+                <th>YAO得分</th>
+              </tr>
+            </thead>
+            <tbody id="candidates-tbody">
+              <!-- Rendered by funnel.js -->
+            </tbody>
+          </table>
+        </div>
+      </div>
+    </div>
+
+    <!-- Sniffer Candlesticks Pool (Long Candidates) -->
+    <div class="card" id="long-candidates-card" style="display: none;">
+      <div class="card-header" style="border-color: rgba(34, 197, 94, 0.15)">
+        <div class="card-title" style="color: var(--green);">
+          <i data-lucide="radar" class="green" style="width: 16px; height: 16px;"></i> 做多嗅探及突破雷达
+        </div>
+        <span class="badge badge-green" id="long-candidates-count">0 symbols</span>
+      </div>
+      <div class="card-body">
+        <div class="table-responsive">
+          <table class="table" style="font-size: 11px;">
+            <thead>
+              <tr>
+                <th>币种</th>
+                <th>市价</th>
+                <th>异常得分</th>
+                <th>VOL比</th>
+                <th>指标事件</th>
+              </tr>
+            </thead>
+            <tbody id="long-candidates-tbody">
+              <!-- Injected dynamically -->
+            </tbody>
+          </table>
+        </div>
+      </div>
+    </div>
+
+  </div>
+
+</div>
+{% endblock %}
+
+{% block scripts %}
+<script src="{{ url_for('static', filename='js/positions.js') }}?v={{ range(1, 100000) | random }}" defer></script>
+<script src="{{ url_for('static', filename='js/chart.js') }}?v={{ range(1, 100000) | random }}" defer></script>
+<script src="{{ url_for('static', filename='js/compare.js') }}?v={{ range(1, 100000) | random }}" defer></script>
+<script src="{{ url_for('static', filename='js/funnel.js') }}?v={{ range(1, 100000) | random }}" defer></script>
+<script src="{{ url_for('static', filename='js/binance-ws.js') }}?v={{ range(1, 100000) | random }}" defer></script>
+
+<script>
+  document.addEventListener("DOMContentLoaded", () => {
+    console.log("Altcoin Shadow System Dashboard connecting telemetry...");
+
+    let currentFilter = 'all';
+    let currentAccountID = 'acc_main';
+    
+    // 1. Initialize PnL trend layouts
+    if (window.PnlChart) {
+      PnlChart.init('pnl-chart-canvas', 'pnl-chart-tooltip');
+    }
+
+    if (window.CompareChart) {
+      CompareChart.init('compare-chart-canvas', 'compare-chart-tooltip');
+    }
+
+    // Initialize Sortable Headers once
+    if (window.PositionTable) {
+      PositionTable.initSortHeaders('short-positions-container', 'short-positions-tbody', () => refreshTblRenders());
+      PositionTable.initSortHeaders('long-positions-container', 'long-positions-tbody', () => refreshTblRenders());
+    }
+
+    // Cache local reference of active datasets
+    let currentPayload = null;
+
+    // 2. Setup Socket.IO subscription
+    const socket = io();
+    
+    socket.on('update', (data) => {
+      if (!data) return;
+      currentPayload = data;
+      currentAccountID = data.account_id;
+
+      // Update Header connected clock / indicator
+      const clockEl = document.getElementById('connection-status');
+      if (clockEl) {
+        const h = String(new Date().getHours()).padStart(2, '0');
+        const m = String(new Date().getMinutes()).padStart(2, '0');
+        const s = String(new Date().getSeconds()).padStart(2, '0');
+        clockEl.innerHTML = `
+          <span style="display:inline-block; width:6px; height:6px; border-radius:50%; background-color: var(--success);"></span>
+          <span>LIVE - ${h}:${m}:${s} (TICK RECEIVED)</span>
+        `;
+      }
+
+      // 2.1 Update Core metrics Cards
+      const balanceEl = document.getElementById('stat-balance');
+      const initBalanceEl = document.getElementById('stat-initial-balance');
+      const leverageEl = document.getElementById('stat-leverage');
+      const openedEl = document.getElementById('stat-daily-opened');
+      const todayPnlEl = document.getElementById('stat-today-pnl');
+      const todayPnlTrend = document.getElementById('stat-today-pnl-trend');
+      const totalPnlEl = document.getElementById('stat-total-pnl');
+      const winRateEl = document.getElementById('stat-win-rate');
+
+      if (balanceEl) balanceEl.textContent = parseFloat(data.account.balance).toFixed(2) + ' USDT';
+      if (initBalanceEl) initBalanceEl.textContent = parseFloat(data.account.initial_balance).toFixed(1);
+      if (leverageEl) leverageEl.textContent = data.account.leverage + 'x';
+      if (openedEl) openedEl.textContent = data.risk.daily_trades_opened;
+
+      if (todayPnlEl) {
+        todayPnlEl.innerHTML = window.App.fmtPnl(data.account.today_pnl);
+      }
+      if (todayPnlTrend) {
+        todayPnlTrend.innerHTML = window.App.trendLabel(data.account.today_pnl, data.yesterday_pnl);
+      }
+      if (totalPnlEl) {
+        totalPnlEl.innerHTML = window.App.fmtPnl(data.account.total_pnl);
+      }
+      if (winRateEl) {
+        winRateEl.innerHTML = `胜率: <span class="green font-bold">${data.account.win_rate.toFixed(1)}%</span> | 笔数: <span class="mono">${data.account.total_trades}</span>`;
+      }
+
+      // 2.2 Update Pool Utilization status
+      const poolUsedAmt = document.getElementById('pool-used-amount');
+      const poolUsedPct = document.getElementById('pool-used-pct');
+      const poolBar = document.getElementById('pool-pct-bar');
+      const poolShort = document.getElementById('pool-short');
+      const poolLong = document.getElementById('pool-long');
+      const poolMax = document.getElementById('pool-max');
+      const poolAvail = document.getElementById('pool-available');
+      const poolComp = document.getElementById('pool-compound');
+
+      if (poolUsedAmt) poolUsedAmt.textContent = parseFloat(data.pool.total_used).toFixed(1);
+      if (poolUsedPct) poolUsedPct.textContent = parseFloat(data.pool.used_pct).toFixed(0);
+      if (poolBar) poolBar.style.width = data.pool.used_pct + '%';
+      if (poolShort) poolShort.textContent = parseFloat(data.pool.short_used).toFixed(1) + ' USDT';
+      if (poolLong) poolLong.textContent = parseFloat(data.pool.long_used).toFixed(1) + ' USDT';
+      if (poolMax) poolMax.textContent = parseFloat(data.pool.max_position).toFixed(1) + ' USDT';
+      if (poolAvail) poolAvail.textContent = parseFloat(data.pool.available).toFixed(1) + ' USDT';
+      if (poolComp) poolComp.textContent = parseFloat(data.pool.compound_stake).toFixed(1) + ' USDT';
+
+      // 2.3 Update Wind-Risk defence Status
+      const riskMax = document.getElementById('risk-max-loss');
+      const riskLoss = document.getElementById('risk-daily-loss');
+      const riskBar = document.getElementById('risk-loss-pct-bar');
+      const riskConsec = document.getElementById('risk-consecutive-losses');
+      const riskStatus = document.getElementById('risk-paused-status');
+
+      if (riskMax) riskMax.textContent = data.config.max_daily_loss;
+      if (riskLoss) riskLoss.textContent = parseFloat(data.risk.daily_loss).toFixed(2) + ' U';
+      
+      const lossPct = Math.min(100, (parseFloat(data.risk.daily_loss) / parseFloat(data.config.max_daily_loss)) * 100);
+      if (riskBar) riskBar.style.width = lossPct + '%';
+      
+      if (riskConsec) riskConsec.textContent = `${data.risk.consecutive_losses} / 3`;
+
+      if (riskStatus) {
+        if (data.risk.paused_until) {
+          riskStatus.innerHTML = `<span class="badge badge-red">! 风控限制，锁盘至 ${window.App.formatTime(data.risk.paused_until)}</span>`;
+        } else {
+          riskStatus.innerHTML = `<span class="badge badge-green">风控雷达运行中</span>`;
+        }
+      }
+
+      // Draw local risk sparkline
+      if (window.drawSparkline && data.risk_history) {
+        drawSparkline('risk-sparkline-canvas', data.risk_history, 280, 40);
+      }
+
+      // 2.4 Render Positions tables with current sorting criteria
+      refreshTblRenders();
+
+      // 2.5 Candidates list & Funnel visualization
+      if (window.CandidateFunnel) {
+        CandidateFunnel.render(data.candidates);
+      }
+
+      // 2.6 Sniffer list (Long candidates radar)
+      renderSnifferRadar(data.long_candidates);
+
+      // 2.7 Recent Closed completed trades lists (Merged & sorted)
+      renderClosedTrades(data.short_trades.closed, data.long_trades.closed);
+
+      // 2.8 Standard update of PnL history charts
+      if (window.PnlChart) {
+        PnlChart.update(data.pnl_chart);
+      }
+
+      // 2.9 Wire WebSocket streaming feed symbols
+      wireBinanceWS(data.short_trades.open, data.long_trades.open);
+
+      // Load swappable accounts overview
+      loadAccountsOverview();
+    });
+
+    // Positions renderer trigger
+    function refreshTblRenders() {
+      if (!currentPayload) return;
+      
+      if (window.PositionTable) {
+        PositionTable.render(currentPayload.short_trades.open, 'short-positions-tbody', 'short-positions-empty', 'SHORT', currentPayload.config);
+        PositionTable.render(currentPayload.long_trades.open, 'long-positions-tbody', 'long-positions-empty', 'LONG', currentPayload.config);
+      }
+
+      // Filter container elements
+      const shortCont = document.getElementById('short-positions-container');
+      const longCont = document.getElementById('long-positions-container');
+      
+      const sOpenLength = currentPayload.short_trades.open ? currentPayload.short_trades.open.length : 0;
+      const lOpenLength = currentPayload.long_trades.open ? currentPayload.long_trades.open.length : 0;
+
+      const badgeCount = document.getElementById('positions-count-badge');
+      if (badgeCount) {
+        badgeCount.textContent = `${sOpenLength + lOpenLength} 个活跃仓位`;
+      }
+
+      // Hide or show tables visually depending on tabs filter state
+      if (currentFilter === 'shadow') {
+        if (shortCont) shortCont.style.display = 'block';
+        if (longCont) longCont.style.display = 'none';
+      } else if (currentFilter === 'live') {
+        if (shortCont) shortCont.style.display = 'none';
+        if (longCont) longCont.style.display = 'block';
+      } else {
+        // 'all' option
+        if (shortCont) shortCont.style.display = 'block';
+        // Long positions card hides completely only if no open long positions and filter is 'all'
+        if (longCont) {
+          if (lOpenLength === 0) {
+            longCont.style.display = 'none';
+          } else {
+            longCont.style.display = 'block';
+          }
+        }
+      }
+    }
+
+    // Long candidates list renderer
+    function renderSnifferRadar(longCandidates) {
+      const card = document.getElementById('long-candidates-card');
+      const tbody = document.getElementById('long-candidates-tbody');
+      const badge = document.getElementById('long-candidates-count');
+      
+      const list = longCandidates || [];
+
+      if (badge) badge.textContent = list.length + ' 个品种';
+
+      if (list.length === 0) {
+        if (card) card.style.display = 'none';
+        return;
+      }
+
+      if (card) card.style.display = 'block';
+      if (!tbody) return;
+
+      let html = '';
+      list.forEach(item => {
+        html += `
+          <tr>
+            <td class="font-bold mono">${item.symbol}</td>
+            <td class="mono font-bold">${parseFloat(item.price).toFixed(4)}</td>
+            <td class="mono"><span style="color:var(--yellow); font-weight:700;">Score: ${item.anomaly_score}</span></td>
+            <td class="mono text-muted">${parseFloat(item.vol_ratio).toFixed(1)}x Vol</td>
+            <td>
+              <span class="badge ${item.breakout_ready ? 'badge-purple' : 'badge-green'}">
+                ${item.anomaly_details || '突破雷达震感'}
+              </span>
+            </td>
+          </tr>
+        `;
+      });
+      tbody.innerHTML = html;
+    }
+
+    // Closed completed trades list helper
+    function renderClosedTrades(shorts, longs) {
+      const tbody = document.getElementById('closed-positions-tbody');
+      const emptyEl = document.getElementById('closed-positions-empty');
+      if (!tbody) return;
+
+      const merged = (shorts || []).concat(longs || []);
+      if (merged.length === 0) {
+        tbody.innerHTML = '';
+        if (emptyEl) emptyEl.style.display = 'flex';
+        return;
+      }
+
+      if (emptyEl) emptyEl.style.display = 'none';
+
+      // Sort by closed_at descending
+      merged.sort((a, b) => new Date(b.closed_at) - new Date(a.closed_at));
+
+      let html = '';
+      merged.slice(0, 8).forEach(item => {
+        const pnlCls = item.pnl >= 0 ? 'green' : 'red';
+        const pnlSign = item.pnl >= 0 ? '+' : '';
+        const isShort = item.direction === 'SHORT';
+
+        html += `
+          <tr>
+            <td class="font-bold mono">
+              <div style="display:flex; align-items:center; gap:6px;">
+                <i data-lucide="${isShort ? 'arrow-down-left' : 'arrow-up-right'}" class="${isShort ? 'red' : 'green'}" style="width:12px; height:12px;"></i>
+                <div>
+                  <span>${item.symbol}</span>
+                  <div style="font-size:9px;" class="badge ${isShort ? 'badge-red' : 'badge-green'}">${item.direction}</div>
+                </div>
+              </div>
+            </td>
+            <td class="mono">${item.stake} U</td>
+            <td class="mono">${item.leverage}x</td>
+            <td class="mono text-muted">
+              ${parseFloat(item.entry_price).toFixed(6)} → ${parseFloat(item.exit_price).toFixed(6)}
+            </td>
+            <td class="mono">
+              <div class="${pnlCls} font-bold">${pnlSign}${parseFloat(item.pnl).toFixed(2)} U</div>
+              <div style="font-size:10px;" class="text-muted">(${pnlSign}${parseFloat(item.pnl_pct).toFixed(1)}%)</div>
+            </td>
+            <td>
+              <span class="badge badge-purple">${item.protect_stage || '已回补了结'}</span>
+            </td>
+            <td class="mono text-muted" style="font-size:11px;">
+              ${window.App.formatTime(item.closed_at)}
+            </td>
+          </tr>
+        `;
+      });
+
+      tbody.innerHTML = html;
+      if (typeof lucide !== 'undefined') {
+        lucide.createIcons();
+      }
+    }
+
+    // Setup active symbols mapping on Binance Websocket
+    function wireBinanceWS(shorts, longs) {
+      if (!window.BinanceWS) return;
+
+      const symbols = [];
+      const tradeLookup = {};
+
+      if (shorts) {
+        shorts.forEach(t => {
+          symbols.push(t.symbol);
+          tradeLookup[t.symbol] = t;
+        });
+      }
+      if (longs) {
+        longs.forEach(t => {
+          if (!symbols.includes(t.symbol)) {
+            symbols.push(t.symbol);
+          }
+          tradeLookup[t.symbol] = t;
+        });
+      }
+
+      // Inject lookup reference cache
+      BinanceWS.lastData = tradeLookup;
+
+      // Define standard onPriceUpdate callback of ws pipeline
+      BinanceWS.onPriceUpdate = function(symbol, price) {
+        if (window.PositionTable) {
+          PositionTable.updatePrice(symbol, price, BinanceWS.lastData);
+        }
+      };
+
+      // Push subscriptions if symbols changed
+      const currentWSJson = JSON.stringify(BinanceWS.activeSymbols.sort());
+      const nextWSJson = JSON.stringify(symbols.sort());
+
+      if (currentWSJson !== nextWSJson) {
+        BinanceWS.updateSymbols(symbols);
+      }
+    }
+
+    // 3. Load swappable accounts overview
+    function loadAccountsOverview() {
+      fetch('/api/accounts/overview')
+        .then(res => res.json())
+        .then(list => {
+          const grid = document.getElementById('accounts-overview-grid');
+          if (!grid) return;
+
+          let html = '';
+          list.forEach(acc => {
+            const actClass = acc.is_active ? 'active' : '';
+            const pnlColor = acc.today_pnl >= 0 ? 'var(--green)' : 'var(--red)';
+            const sign = acc.today_pnl >= 0 ? '+' : '';
+
+            html += `
+              <div class="account-selector-card ${actClass}" onclick="switchActiveAccount('${acc.id}')">
+                <div class="flex-between" style="font-size:11px; color:var(--text-muted); font-weight:600; text-transform:uppercase;">
+                  <span>${acc.name}</span>
+                  <span class="badge ${acc.is_active ? 'badge-purple' : 'badge-blue'}">${acc.is_active ? 'ACTIVE' : 'STANDBY'}</span>
+                </div>
+                <div class="mono" style="font-size:18px; font-weight:700; margin-top:6px; color:var(--text)">${parseFloat(acc.balance).toFixed(2)} USDT</div>
+                <div style="font-size:11px; margin-top:4px;" class="text-secondary">
+                  今日收益: <span style="font-weight:700; color:${pnlColor};" class="mono">${sign}${acc.today_pnl.toFixed(2)} U</span>
+                </div>
+              </div>
+            `;
+          });
+          grid.innerHTML = html;
+        })
+        .catch(err => console.error("Error fetching accounts overview:", err));
+    }
+
+    // Define window level account switcher helper
+    window.switchActiveAccount = function(accountId) {
+      if (accountId === currentAccountID) return;
+      
+      fetch(`/api/accounts/switch?id=${accountId}`)
+        .then(res => res.json())
+        .then(res => {
+          if (res.success) {
+            console.log("Account context swapped to:", accountId);
+            
+            // Set account context on Compare Chart
+            if (window.CompareChart) {
+              CompareChart.setAccount(accountId);
+            }
+
+            // Immediately simulate a socket update fetch
+            fetch('/api/data')
+              .then(res => res.json())
+              .then(data => {
+                // Re-trigger standard update
+                socket.emit('update', data);
+              });
+          }
+        })
+        .catch(err => console.error("Error invoking account switches:", err));
+    };
+
+    // 4. Set up Positions Filtration Tabs clicks
+    const filterTabs = document.querySelectorAll('#positions-filter-tabs .btn-toggle');
+    filterTabs.forEach(tab => {
+      tab.addEventListener('click', () => {
+        filterTabs.forEach(t => t.classList.remove('active'));
+        tab.classList.add('active');
+        
+        currentFilter = tab.getAttribute('data-filter');
+        refreshTblRenders();
+      });
+    });
+
+    // 5. Polling for Execution成功率 metrics every 15s
+    function pollExecutionMetrics() {
+      fetch('/api/metrics/execution')
+        .then(res => res.json())
+        .then(metrics => {
+          const rateEl = document.getElementById('execution-rate');
+          const successEl = document.getElementById('execution-success');
+          
+          if (rateEl) rateEl.innerHTML = `${metrics.success_rate}%`;
+          if (successEl) successEl.innerHTML = metrics.total_executed;
+        })
+        .catch(err => console.error("Error polling execution metrics:", err));
+    }
+    
+    // Trigger on boot and then 15s interval
+    pollExecutionMetrics();
+    setInterval(pollExecutionMetrics, 15000);
+  });
+</script>
+{% endblock %}

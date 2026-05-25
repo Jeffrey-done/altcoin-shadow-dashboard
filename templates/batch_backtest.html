@@ -1,0 +1,272 @@
+{% extends "base.html" %}
+
+{% block title %}批量回测 | Altcoin Shadow System{% endblock %}
+
+{% block content %}
+<div class="dashboard-grid">
+  
+  <!-- Left Column: Backtest Params & Progress (span 4) -->
+  <div class="grid-col-4" style="display: flex; flex-direction: column; gap: 16px;">
+    
+    <!-- Parameter settings panel -->
+    <div class="card">
+      <div class="card-header">
+        <div class="card-title">
+          <i data-lucide="sliders" class="purple" style="width: 16px; height: 16px;"></i> 回测算法控制台参数配置
+        </div>
+      </div>
+      <div class="card-body">
+        <form id="backtest-form" style="display: flex; flex-direction: column; gap: 12px;" onsubmit="return false;">
+          
+          <div>
+            <label style="display:block; font-size: 11px; color: var(--text-muted); margin-bottom: 4px; text-transform: uppercase;">1. 量化回测策略配置文件</label>
+            <select class="form-input" id="strategy-profile">
+              <option value="shadow_v3_default">Shadow Protector V3 (默认做空保护)</option>
+              <option value="shadow_v3_aggressive">Shadow Progressive (高频激进派)</option>
+              <option value="breakout_radar_spot">Breakout Spot Radar (实盘多单突破)</option>
+            </select>
+          </div>
+
+          <div style="display: grid; grid-template-columns: repeat(2, 1fr); gap: 10px;">
+            <div>
+              <label style="display:block; font-size: 11px; color: var(--text-muted); margin-bottom: 4px; text-transform: uppercase;">回测初始本金</label>
+              <input type="number" class="form-input mono" value="1000" id="backtest-capital">
+            </div>
+            <div>
+              <label style="display:block; font-size: 11px; color: var(--text-muted); margin-bottom: 4px; text-transform: uppercase;">影子保值倍数</label>
+              <input type="number" class="form-input mono" value="10" id="backtest-leverage">
+            </div>
+          </div>
+
+          <div style="display: grid; grid-template-columns: repeat(2, 1fr); gap: 10px;">
+            <div>
+              <label style="display:block; font-size: 11px; color: var(--text-muted); margin-bottom: 4px; text-transform: uppercase;">开始日期</label>
+              <input type="date" class="form-input mono" value="2026-01-01" id="backtest-start">
+            </div>
+            <div>
+              <label style="display:block; font-size: 11px; color: var(--text-muted); margin-bottom: 4px; text-transform: uppercase;">结束日期</label>
+              <input type="date" class="form-input mono" value="2026-05-24" id="backtest-end">
+            </div>
+          </div>
+
+          <div>
+            <label style="display:block; font-size: 11px; color: var(--text-muted); margin-bottom: 4px; text-transform: uppercase;">筛选备选候选币种范围</label>
+            <div style="border: 1px solid var(--border); border-radius: 6px; padding: 6px 10px; background-color: var(--bg-elevated); max-height: 120px; overflow-y: auto; display:flex; flex-direction:column; gap:4px;">
+              <label class="flex-between" style="font-size: 11px; cursor: pointer;">
+                <span class="mono">PEPE/USDT</span><input type="checkbox" checked value="PEPE/USDT">
+              </label>
+              <label class="flex-between" style="font-size: 11px; cursor: pointer;">
+                <span class="mono">BONK/USDT</span><input type="checkbox" checked value="BONK/USDT">
+              </label>
+              <label class="flex-between" style="font-size: 11px; cursor: pointer;">
+                <span class="mono">WIF/USDT</span><input type="checkbox" checked value="WIF/USDT">
+              </label>
+              <label class="flex-between" style="font-size: 11px; cursor: pointer;">
+                <span class="mono">BOME/USDT</span><input type="checkbox" value="BOME/USDT">
+              </label>
+              <label class="flex-between" style="font-size: 11px; cursor: pointer;">
+                <span class="mono">DOGE/USDT</span><input type="checkbox" checked value="DOGE/USDT">
+              </label>
+              <label class="flex-between" style="font-size: 11px; cursor: pointer;">
+                <span class="mono">SHIB/USDT</span><input type="checkbox" value="SHIB/USDT">
+              </label>
+            </div>
+          </div>
+
+          <div style="display: grid; grid-template-columns: repeat(2, 1fr); gap: 10px; margin-top: 6px;">
+            <div>
+              <label style="display:block; font-size: 11px; color: var(--text-muted); margin-bottom: 4px;">TP1%</label>
+              <input type="number" class="form-input mono" value="5" step="0.5">
+            </div>
+            <div>
+              <label style="display:block; font-size: 11px; color: var(--text-muted); margin-bottom: 4px;">TP2%</label>
+              <input type="number" class="form-input mono" value="8" step="0.5">
+            </div>
+          </div>
+
+          <button class="btn-primary" style="justify-content: center; margin-top: 10px; width: 100%;" id="start-backtest-btn">
+            <i data-lucide="play-circle" style="width: 16px; height: 16px;"></i> 启动多币秒级级联回测
+          </button>
+
+        </form>
+      </div>
+    </div>
+
+    <!-- Active Backtest Progress Indicator -->
+    <div class="card" id="backtest-progress-card" style="display: none;">
+      <div class="card-header">
+        <div class="card-title">
+          <i data-lucide="refresh-cw" class="blue rotate-animation" style="width: 16px; height: 16px;"></i> 回测流引擎执行状态
+        </div>
+      </div>
+      <div class="card-body">
+        <p style="font-size: 12px; margin-bottom: 8px;">PEPE/USDT 对冲阶段级联计算中: <span class="mono" id="backtest-proc-pct">60%</span></p>
+        <div class="progress-container">
+          <div class="progress-bar" style="width: 60%;" id="backtest-proc-bar"></div>
+        </div>
+      </div>
+    </div>
+
+  </div>
+
+  <!-- Right Column: Comparative Plots & Multi-run Tables (span 8) -->
+  <div class="grid-col-8" style="display: flex; flex-direction: column; gap: 16px;">
+    
+    <!-- Multi Cumulative equity curves chart -->
+    <div class="card">
+      <div class="card-header">
+        <div class="card-title">
+          <i data-lucide="area-chart" class="purple" style="width: 16px; height: 16px;"></i> 级联回测多重对冲账户累计权益折线 (vs HODL 大盘基线)
+        </div>
+      </div>
+      <div class="card-body">
+        <canvas id="backtest-chart-canvas" width="600" height="240" style="display: block; width: 100%; border: 1px solid var(--border); border-radius: 6px; background-color: var(--bg-elevated);"></canvas>
+      </div>
+    </div>
+
+    <!-- Multi-symbol Backtest Results comparison list -->
+    <div class="card">
+      <div class="card-header">
+        <div class="card-title">
+          <i data-lucide="table" class="blue" style="width: 16px; height: 16px;"></i> 聚合多币种回测核心产出对照报表
+        </div>
+      </div>
+      <div class="card-body" style="padding: 0;">
+        <table class="table">
+          <thead>
+            <tr>
+              <th>交易对 (Symbol)</th>
+              <th>回测时长</th>
+              <th>结束权益 (Ending Capital)</th>
+              <th>总胜率 / 交易笔</th>
+              <th>夏普 / 获利因子</th>
+              <th>策略收益比 (对比基盘)</th>
+            </tr>
+          </thead>
+          <tbody>
+            <tr>
+              <td class="mono font-bold">PEPE/USDT</td>
+              <td>144 天</td>
+              <td class="mono green font-bold">2,142.18 U</td>
+              <td class="mono">65.8% / 120笔</td>
+              <td class="mono">2.84 / 3.42</td>
+              <td class="mono green font-bold">+114.2% <span style="font-size:10px; color:var(--text-muted)">(Hold_PEPE: -22%)</span></td>
+            </tr>
+            <tr>
+              <td class="mono font-bold">BONK/USDT</td>
+              <td>144 天</td>
+              <td class="mono green font-bold">1,612.40 U</td>
+              <td class="mono">62.1% / 98笔</td>
+              <td class="mono">2.12 / 2.95</td>
+              <td class="mono green font-bold">+61.2% <span style="font-size:10px; color:var(--text-muted)">(Hold_BONK: -12%)</span></td>
+            </tr>
+            <tr>
+              <td class="mono font-bold">WIF/USDT</td>
+              <td>144 天</td>
+              <td class="mono green font-bold">1,482.02 U</td>
+              <td class="mono">60.5% / 82笔</td>
+              <td class="mono">2.05 / 2.45</td>
+              <td class="mono green font-bold">+48.2% <span style="font-size:10px; color:var(--text-muted)">(Hold_WIF: +15%)</span></td>
+            </tr>
+            <tr>
+              <td class="mono font-bold">DOGE/USDT</td>
+              <td>144 天</td>
+              <td class="mono green font-bold">1,215.11 U</td>
+              <td class="mono">58.4% / 74笔</td>
+              <td class="mono">1.84 / 1.98</td>
+              <td class="mono " style="color:var(--text)">+21.5% <span style="font-size:10px; color:var(--text-muted)">(Hold_DOGE: -5%)</span></td>
+            </tr>
+          </tbody>
+        </table>
+      </div>
+    </div>
+
+  </div>
+
+</div>
+
+<script>
+  document.addEventListener("DOMContentLoaded", () => {
+    
+    // Simple dynamic backtest click handler
+    const startBtn = document.getElementById("start-backtest-btn");
+    const progressCard = document.getElementById("backtest-progress-card");
+    const bar = document.getElementById("backtest-proc-bar");
+    const label = document.getElementById("backtest-proc-pct");
+    
+    if (startBtn && progressCard) {
+      startBtn.addEventListener("click", () => {
+        progressCard.style.display = "block";
+        let pct = 0;
+        startBtn.disabled = true;
+        
+        const interval = setInterval(() => {
+          pct += 15;
+          if (pct > 100) {
+            pct = 100;
+            clearInterval(interval);
+            startBtn.disabled = false;
+            setTimeout(() => { progressCard.style.display = "none"; }, 1500);
+          }
+          bar.style.width = pct + "%";
+          label.textContent = pct + "%";
+        }, 300);
+      });
+    }
+
+    // Render backtest chart
+    const canvas = document.getElementById("backtest-chart-canvas");
+    if (canvas) {
+      const ctx = canvas.getContext("2d");
+      const width = canvas.width;
+      const height = canvas.height;
+      const padding = 40;
+      
+      const xRange = width - padding * 2;
+      const yRange = height - padding * 2;
+      
+      // Benchmarks
+      ctx.strokeStyle = "rgba(255,193,7,0.3)";
+      ctx.lineWidth = 1;
+      
+      // Grid lines
+      ctx.strokeStyle = "rgba(255, 255, 255, 0.05)";
+      ctx.lineWidth = 1;
+      for (let i = 0; i <= 4; i++) {
+        const y = padding + (yRange / 4) * i;
+        ctx.beginPath();
+        ctx.moveTo(padding, y);
+        ctx.lineTo(width - padding, y);
+        ctx.stroke();
+      }
+      
+      // Draw benchmark lines (HODL - decaying)
+      ctx.beginPath();
+      ctx.moveTo(padding, height / 2);
+      ctx.bezierCurveTo(padding + 100, height/2 + 50, padding + 300, height/2 - 20, width - padding, height/2 + 40);
+      ctx.strokeStyle = "rgba(239, 68, 68, 0.4)";
+      ctx.stroke();
+      
+      // Strategy line (Progressing up with variance)
+      ctx.beginPath();
+      ctx.moveTo(padding, height - padding - 40);
+      
+      const steps = 15;
+      const dataPoints = [1000, 1020, 980, 1150, 1120, 1310, 1280, 1450, 1420, 1690, 1650, 1850, 1810, 2142];
+      
+      dataPoints.forEach((point, index) => {
+        const x = padding + (xRange / (dataPoints.length - 1)) * index;
+        const y = height - padding - ((point - 800) / 1400) * yRange;
+        if (index === 0) {
+          ctx.moveTo(x, y);
+        } else {
+          ctx.lineTo(x, y);
+        }
+      });
+      ctx.strokeStyle = "#a855f7";
+      ctx.lineWidth = 2.5;
+      ctx.stroke();
+    }
+  });
+</script>
+{% endblock %}
